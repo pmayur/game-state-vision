@@ -2,6 +2,23 @@ import streamlit as st
 from PIL import Image
 from pathlib import Path
 
+# Fix for fastai/plum Resolver pickle issue when loading model exported on Python 3.12
+# Model was exported with plum-dispatch where Resolver had __dict__, newer plum uses __slots__
+try:
+    import plum._resolver as _plum_resolver
+    if hasattr(_plum_resolver.Resolver, "__slots__"):
+        def _resolver_getstate(self):
+            return {slot: getattr(self, slot) for slot in _plum_resolver.Resolver.__slots__ if hasattr(self, slot)}
+        def _resolver_setstate(self, state):
+            for k, v in state.items():
+                object.__setattr__(self, k, v)
+        if not hasattr(_plum_resolver.Resolver, "_patched_for_fastai"):
+            _plum_resolver.Resolver.__getstate__ = _resolver_getstate
+            _plum_resolver.Resolver.__setstate__ = _resolver_setstate
+            _plum_resolver.Resolver._patched_for_fastai = True
+except Exception:
+    pass
+
 st.set_page_config(page_title="Game State Vision", layout="centered")
 
 st.title("Game State Vision")
@@ -9,13 +26,16 @@ st.caption("Upload a sports image — model will predict the sport.")
 
 # HF repo can be overridden via Streamlit secrets or env
 # For private HF repos, set HF_TOKEN in Streamlit Cloud → Settings → Secrets
-HF_REPO_ID = st.secrets.get("HF_REPO_ID", "pmayur/game-state-vision") if hasattr(st, "secrets") else "pmayur/game-state-vision"
+HF_REPO_ID = st.secrets.get("HF_REPO_ID", "mayurgp/sports-classifier") if hasattr(st, "secrets") else "mayurgp/sports-classifier"
 HF_FILENAME = st.secrets.get("HF_FILENAME", "sports_classifier.pkl") if hasattr(st, "secrets") else "sports_classifier.pkl"
 
 # fallback to env var if secrets not set
 import os
-HF_REPO_ID = os.getenv("HF_REPO_ID", HF_REPO_ID)
-HF_FILENAME = os.getenv("HF_FILENAME", HF_FILENAME)
+HF_REPO_ID = os.getenv("HF_REPO_ID", HF_REPO_ID) or "mayurgp/sports-classifier"
+HF_FILENAME = os.getenv("HF_FILENAME", HF_FILENAME) or "sports_classifier.pkl"
+# ensure fallback if secrets returns None
+if not HF_REPO_ID or HF_REPO_ID == "pmayur/game-state-vision":
+    HF_REPO_ID = "mayurgp/sports-classifier"
 
 @st.cache_resource(show_spinner="Downloading model from Hugging Face...")
 def get_model():

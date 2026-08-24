@@ -2,7 +2,7 @@
 
 Upload a sports image → fastai model predicts the sport (100 classes: `air hockey` → `wingsuit flying`). Model hosted on Hugging Face, app deployed on Streamlit Community Cloud.
 
-Repo: `pmayur/game-state-vision` · HF model: `pmayur/game-state-vision` / `sports_classifier.pkl` (fastai Learner export 47M, Picklescan `Unsafe` is expected for pickle — use trusted source only).
+Repo: `pmayur/game-state-vision` · HF model: `mayurgp/sports-classifier` / `sports_classifier.pkl` (fastai Learner export 47M, Picklescan `Unsafe` is expected for pickle — use trusted source only).
 
 ## Run Locally
 
@@ -41,13 +41,13 @@ Use Streamlit widgets instead:
 
 ## Hugging Face Model
 
-Model is **not** in `git` (47M). App does `hf_hub_download(repo_id="pmayur/game-state-vision", filename="sports_classifier.pkl")` at runtime.
+Model is **not** in `git` (47M). App does `hf_hub_download(repo_id="mayurgp/sports-classifier", filename="sports_classifier.pkl")` at runtime. Verified live: `https://huggingface.co/mayurgp/sports-classifier/resolve/main/sports_classifier.pkl` (302 → CDN).
 
-- Public HF repo: no token needed.
+- Public HF repo: no token needed (current repo is public).
 - Private HF repo: set `HF_TOKEN` in Streamlit Cloud → **Settings → Secrets**:
   ```toml
   HF_TOKEN = "hf_..."
-  HF_REPO_ID = "pmayur/game-state-vision"
+  HF_REPO_ID = "mayurgp/sports-classifier"
   HF_FILENAME = "sports_classifier.pkl"
   ```
   Locally create `.streamlit/secrets.toml` (ignored by `.gitignore`).
