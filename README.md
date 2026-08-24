@@ -1,6 +1,8 @@
-# Streamlit Colab App
+# Game State Vision
 
-Starter project for converting a Google Colab notebook into a Streamlit app.
+Upload a sports image → fastai model predicts the sport (100 classes: `air hockey` → `wingsuit flying`). Model hosted on Hugging Face, app deployed on Streamlit Community Cloud.
+
+Repo: `pmayur/game-state-vision` · HF model: `pmayur/game-state-vision` / `sports_classifier.pkl` (fastai Learner export 47M, Picklescan `Unsafe` is expected for pickle — use trusted source only).
 
 ## Run Locally
 
@@ -37,14 +39,25 @@ Use Streamlit widgets instead:
 - `st.dataframe`
 - `st.pyplot`
 
+## Hugging Face Model
+
+Model is **not** in `git` (47M). App does `hf_hub_download(repo_id="pmayur/game-state-vision", filename="sports_classifier.pkl")` at runtime.
+
+- Public HF repo: no token needed.
+- Private HF repo: set `HF_TOKEN` in Streamlit Cloud → **Settings → Secrets**:
+  ```toml
+  HF_TOKEN = "hf_..."
+  HF_REPO_ID = "pmayur/game-state-vision"
+  HF_FILENAME = "sports_classifier.pkl"
+  ```
+  Locally create `.streamlit/secrets.toml` (ignored by `.gitignore`).
+
+HF Picklescan shows `Unsafe` for `sports_classifier.pkl` — expected for fastai pickle exports (contains `fastai.learner.Learner` imports). Download only from trusted repo. To remove warning, re-export to `safetensors`/`model.pth` + `vocab.json`.
+
 ## Push to GitHub
 
 ```bash
-git init
-git add .
-git commit -m "Initial Streamlit app"
-git branch -M main
-git remote add origin https://github.com/YOUR_USERNAME/YOUR_REPO.git
+git remote add origin git@github.com:pmayur/game-state-vision.git
 git push -u origin main
 ```
 
@@ -52,6 +65,9 @@ git push -u origin main
 
 Deploy from Streamlit Community Cloud:
 
-- Repository: `YOUR_USERNAME/YOUR_REPO`
+- Repository: `pmayur/game-state-vision`
 - Branch: `main`
 - Main file path: `app.py`
+- Python version: `3.11` (see `.python-version`)
+
+Then: `https://share.streamlit.io` → New app → Deploy.

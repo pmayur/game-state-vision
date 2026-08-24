@@ -1,8 +1,9 @@
 streamlit
-pandas
-numpy
-scikit-learn
-matplotlib
-plotly
-joblib
+fastai
+torch
+torchvision
 pillow
+huggingface_hub
+numpy
+pandas
+matplotlib

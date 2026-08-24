@@ -1,21 +1,107 @@
 import streamlit as st
-import pandas as pd
+from PIL import Image
+from pathlib import Path
 
+st.set_page_config(page_title="Game State Vision", layout="centered")
 
-st.set_page_config(page_title="Colab Streamlit App", layout="wide")
+st.title("Game State Vision")
+st.caption("Upload a sports image — model will predict the sport.")
 
-st.title("Colab Streamlit App")
-st.caption("Replace this starter code with the cleaned logic from your notebook.")
+# HF repo can be overridden via Streamlit secrets or env
+# For private HF repos, set HF_TOKEN in Streamlit Cloud → Settings → Secrets
+HF_REPO_ID = st.secrets.get("HF_REPO_ID", "pmayur/game-state-vision") if hasattr(st, "secrets") else "pmayur/game-state-vision"
+HF_FILENAME = st.secrets.get("HF_FILENAME", "sports_classifier.pkl") if hasattr(st, "secrets") else "sports_classifier.pkl"
 
-uploaded_file = st.file_uploader("Upload a CSV file", type=["csv"])
+# fallback to env var if secrets not set
+import os
+HF_REPO_ID = os.getenv("HF_REPO_ID", HF_REPO_ID)
+HF_FILENAME = os.getenv("HF_FILENAME", HF_FILENAME)
 
-if uploaded_file is None:
-    st.info("Upload a CSV file to preview it here.")
+@st.cache_resource(show_spinner="Downloading model from Hugging Face...")
+def get_model():
+    try:
+        from huggingface_hub import hf_hub_download
+        from fastai.vision.all import load_learner
+    except ImportError as e:
+        st.error(f"Missing dependency: {e}. Check requirements.txt")
+        st.stop()
+
+    # token for private repos: set HF_TOKEN in Streamlit secrets
+    token = None
+    try:
+        token = st.secrets.get("HF_TOKEN")
+    except Exception:
+        token = None
+    token = token or os.getenv("HF_TOKEN") or os.getenv("HUGGING_FACE_HUB_TOKEN")
+
+    # try HF download
+    try:
+        model_path = hf_hub_download(
+            repo_id=HF_REPO_ID,
+            filename=HF_FILENAME,
+            token=token,
+        )
+        learner = load_learner(model_path)
+        return learner
+    except Exception as e:
+        # fallback: local file (for dev without HF access)
+        local_path = Path("models/sports_classifier.pkl")
+        if local_path.exists():
+            st.warning(f"HF download failed ({e}), falling back to local {local_path}")
+            from fastai.vision.all import load_learner
+            return load_learner(local_path)
+        st.error(f"Failed to load model from HF ({HF_REPO_ID}/{HF_FILENAME}): {e}")
+        st.info("For private repos, add HF_TOKEN to Streamlit Secrets. Check repo_id/filename.")
+        st.stop()
+
+learn = get_model()
+vocab = list(learn.dls.vocab) if hasattr(learn.dls, "vocab") else []
+
+with st.expander("Model info"):
+    st.write(f"**HF repo:** `{HF_REPO_ID}` | **file:** `{HF_FILENAME}`")
+    st.write(f"**Classes:** {len(vocab)}")
+    if vocab:
+        st.caption(", ".join(vocab[:20]) + (" ..." if len(vocab) > 20 else ""))
+
+uploaded = st.file_uploader("Upload an image", type=["jpg", "jpeg", "png", "webp"])
+
+if uploaded is None:
+    st.info("Upload a JPG/PNG to get a prediction.")
 else:
-    df = pd.read_csv(uploaded_file)
+    try:
+        img = Image.open(uploaded).convert("RGB")
+    except Exception as e:
+        st.error(f"Could not open image: {e}")
+        st.stop()
 
-    st.subheader("Data Preview")
-    st.dataframe(df.head(50), use_container_width=True)
+    st.image(img, caption="Input image", use_container_width=True)
 
-    st.subheader("Summary")
-    st.write(df.describe(include="all"))
+    with st.spinner("Predicting..."):
+        try:
+            from fastai.vision.all import PILImage
+            # fastai expects a PILImage; create from uploaded bytes
+            # Reset file pointer for PILImage.create
+            uploaded.seek(0)
+            fastai_img = PILImage.create(uploaded)
+            pred, pred_idx, probs = learn.predict(fastai_img)
+            confidence = float(probs[pred_idx]) if hasattr(probs, "__getitem__") else 0.0
+        except Exception as e:
+            st.error(f"Prediction failed: {e}")
+            st.stop()
+
+    st.success(f"**Prediction: {pred}**")
+    st.metric("Confidence", f"{confidence:.2%}")
+
+    # show top 3
+    try:
+        import pandas as pd
+        top_k = 5
+        probs_list = [float(p) for p in probs]
+        # get top indices
+        sorted_idx = sorted(range(len(probs_list)), key=lambda i: probs_list[i], reverse=True)[:top_k]
+        top_data = [{"sport": vocab[i], "prob": probs_list[i]} for i in sorted_idx]
+        df = pd.DataFrame(top_data)
+        st.bar_chart(df.set_index("sport"))
+        st.dataframe(df, use_container_width=True, hide_index=True)
+    except Exception:
+        pass
